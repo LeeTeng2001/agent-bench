@@ -140,8 +140,32 @@ class PipelineRunner:
                 test_results = await self._run_command_results(
                     test_commands, executor, store, request, Phase.TEST, "generated-test"
                 )
-                generated_valid = bool(test_files) and any(
-                    result.returncode == 1 and not result.timed_out for result in test_results
+                gate_reasons = self._test_gate_reasons(test_files, test_results)
+                generated_valid = not gate_reasons
+                store.write_json(
+                    "test-gate.json",
+                    {
+                        "accepted": generated_valid,
+                        "changed_files": changed,
+                        "recognized_test_files": test_files,
+                        "reasons": gate_reasons,
+                        "commands": [
+                            {
+                                "argv": result.argv,
+                                "returncode": result.returncode,
+                                "timed_out": result.timed_out,
+                            }
+                            for result in test_results
+                        ],
+                    },
+                )
+                self._event(
+                    store,
+                    request,
+                    Phase.TEST,
+                    "gate_accepted" if generated_valid else "gate_rejected",
+                    reasons=gate_reasons,
+                    recognized_test_files=test_files,
                 )
                 if not generated_valid:
                     reason = TerminationReason.INVALID_GENERATED_TEST
@@ -469,6 +493,29 @@ class PipelineRunner:
             "tests" in item.parts or item.name.startswith("test_") or item.name.endswith("_test.py")
         ) and item.suffix == ".py"
         return python_test or item.name.endswith("_test.go")
+
+    @staticmethod
+    def _test_gate_reasons(test_files: list[str], test_results: list[CommandResult]) -> list[str]:
+        reasons = []
+        if not test_files:
+            reasons.append("The agent did not create or modify a recognized test file.")
+        if not test_results:
+            reasons.append("No generated-test command was executed.")
+        elif not any(result.returncode == 1 and not result.timed_out for result in test_results):
+            if any(result.timed_out for result in test_results):
+                reasons.append("The generated-test command timed out.")
+            elif all(result.returncode == 0 for result in test_results):
+                reasons.append(
+                    "The test suite still passed; a regression test must fail before "
+                    "implementation."
+                )
+            else:
+                codes = ", ".join(str(result.returncode) for result in test_results)
+                reasons.append(
+                    f"The generated-test command exited with {codes}, not the expected "
+                    "test-failure code 1."
+                )
+        return reasons
 
     @staticmethod
     def _freeze(workspace: Path, files: list[str]) -> dict[str, str]:

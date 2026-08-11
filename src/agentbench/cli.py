@@ -86,7 +86,60 @@ def _failed_command(result: RunResult) -> tuple[Path, dict[str, object]] | None:
     return max(candidates, key=lambda item: item[0].stat().st_mtime) if candidates else None
 
 
+def _test_gate_failure(result: RunResult) -> str | None:
+    if result.termination_reason.value != "invalid_generated_test":
+        return None
+    gate_path = result.artifact_dir / "test-gate.json"
+    reasons: list[str] = []
+    if gate_path.exists():
+        try:
+            payload = json.loads(gate_path.read_text())
+            reasons = [str(reason) for reason in payload.get("reasons", [])]
+        except (OSError, json.JSONDecodeError, AttributeError):
+            pass
+    else:
+        patch_path = result.artifact_dir / "generated-tests.patch"
+        if patch_path.exists() and not patch_path.read_text().strip():
+            reasons.append("The agent did not create or modify a recognized test file.")
+        command_paths = sorted(result.artifact_dir.glob("generated-test-*.json"))
+        returncodes = []
+        for path in command_paths:
+            try:
+                returncodes.append(json.loads(path.read_text()).get("returncode"))
+            except (OSError, json.JSONDecodeError, AttributeError):
+                continue
+        if returncodes and all(code == 0 for code in returncodes):
+            reasons.append(
+                "The test suite still passed; a regression test must fail before implementation."
+            )
+
+    failed_tools = []
+    tool_path = result.artifact_dir / "tool-events.jsonl"
+    if tool_path.exists():
+        for line in tool_path.read_text().splitlines():
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not event.get("ok", True):
+                detail = f"{event.get('tool')}: {event.get('error', 'error')}"
+                if event.get("message"):
+                    detail += f" — {event['message']}"
+                failed_tools.append(detail)
+
+    body = "Stopped in: test validation\n"
+    if reasons:
+        body += "\nReasons:\n" + "\n".join(f"- {reason}" for reason in reasons)
+    if failed_tools:
+        body += "\n\nFailed tool calls:\n" + "\n".join(f"- {item}" for item in failed_tools[-10:])
+    artifact = gate_path if gate_path.exists() else result.artifact_dir / "generated-tests.patch"
+    return body + f"\n\nDiagnostic artifact: {artifact}"
+
+
 def _print_failure(result: RunResult) -> None:
+    if gate_failure := _test_gate_failure(result):
+        console.print(Panel(gate_failure, title="Failure details", border_style="red"))
+        return
     failed = _failed_command(result)
     if failed:
         path, payload = failed

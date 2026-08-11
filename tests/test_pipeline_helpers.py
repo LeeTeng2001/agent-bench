@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from agentbench.models import RunRequest
+from agentbench.models import CommandResult, RunRequest
 from agentbench.pipeline import PipelineRunner
 
 
@@ -33,3 +33,23 @@ def test_freeze_and_integrity(tmp_path: Path) -> None:
     assert PipelineRunner._frozen_intact(tmp_path, frozen)
     path.write_text("two")
     assert not PipelineRunner._frozen_intact(tmp_path, frozen)
+
+
+def test_test_gate_explains_missing_nonpassing_test() -> None:
+    reasons = PipelineRunner._test_gate_reasons(
+        [],
+        [
+            CommandResult(
+                argv=["go", "test", "./..."],
+                returncode=0,
+                stdout="ok",
+                stderr="",
+                duration_seconds=0.1,
+            )
+        ],
+    )
+
+    assert reasons == [
+        "The agent did not create or modify a recognized test file.",
+        "The test suite still passed; a regression test must fail before implementation.",
+    ]

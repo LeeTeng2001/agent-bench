@@ -125,4 +125,5 @@ async def test_pipeline_test_first_loop(monkeypatch, tmp_path: Path) -> None:
     assert result.generated_test_valid
     assert result.regression_passed
     assert (result.artifact_dir / "generated-tests.patch").exists()
+    assert (result.artifact_dir / "test-gate.json").exists()
     assert (result.artifact_dir / "final.patch").exists()

@@ -4,6 +4,8 @@ import asyncio
 import hashlib
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import time
@@ -93,7 +95,12 @@ async def _instrument(name: str, call: Callable[[], Awaitable[T]], **detail: Any
         _record(name, started, True, detail)
         return result
     except Exception as exc:
-        _record(name, started, False, {**detail, "error": type(exc).__name__})
+        _record(
+            name,
+            started,
+            False,
+            {**detail, "error": type(exc).__name__, "message": str(exc)[:1000]},
+        )
         raise
 
 
@@ -126,10 +133,12 @@ async def read_file(path: str, start_line: int = 1, end_line: int = 400) -> str:
 
 
 async def search(query: str, path: str = ".", limit: int = 200) -> str:
-    """Search repository text with ripgrep."""
+    """Search repository text with a regular expression."""
 
     async def call() -> str:
         target = _path(path)
+        if not shutil.which("rg"):
+            return _python_search(query, target, min(limit, 500))
         process = await asyncio.create_subprocess_exec(
             "rg",
             "--line-number",
@@ -149,6 +158,31 @@ async def search(query: str, path: str = ".", limit: int = 200) -> str:
         return stdout[-500_000:].decode(errors="replace")
 
     return await _instrument("search", call, query=query, path=path)
+
+
+def _python_search(query: str, target: Path, limit: int) -> str:
+    """Bounded regex-search fallback for environments without ripgrep."""
+    try:
+        pattern = re.compile(query)
+    except re.error as exc:
+        raise ValueError(f"invalid search regular expression: {exc}") from exc
+    paths = [target] if target.is_file() else target.rglob("*")
+    matches: list[str] = []
+    for candidate in paths:
+        if not candidate.is_file() or ".git" in candidate.parts:
+            continue
+        try:
+            if candidate.stat().st_size > 2_000_000:
+                continue
+            lines = candidate.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for line_number, line in enumerate(lines, 1):
+            if pattern.search(line):
+                matches.append(f"{_relative(candidate)}:{line_number}:{line}")
+                if len(matches) >= limit:
+                    return "\n".join(matches) + "\n"
+    return ("\n".join(matches) + "\n") if matches else ""
 
 
 async def write_file(path: str, content: str) -> str:
@@ -274,7 +308,7 @@ TOOLS = [
     ),
     types.Tool(
         name="search",
-        description="Search repository text with ripgrep.",
+        description="Search repository text with a regular expression.",
         inputSchema={
             "type": "object",
             "properties": {

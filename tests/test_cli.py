@@ -3,7 +3,8 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from agentbench.cli import app
+from agentbench.cli import _test_gate_failure, app
+from agentbench.models import RunResult, SdkName, TerminationReason
 
 
 def test_cli_loads_environment_from_dotenv(monkeypatch, tmp_path: Path) -> None:
@@ -55,3 +56,28 @@ def test_run_fails_fast_when_model_credential_is_missing(monkeypatch, tmp_path: 
     )
     assert result.exit_code == 2
     assert "MISSING_TEST_API_KEY" in result.output
+
+
+def test_report_infers_legacy_test_gate_failure(tmp_path: Path) -> None:
+    (tmp_path / "generated-tests.patch").write_text("")
+    (tmp_path / "generated-test-0.json").write_text('{"returncode": 0}\n')
+    (tmp_path / "tool-events.jsonl").write_text(
+        '{"tool":"search","ok":false,"error":"FileNotFoundError"}\n'
+    )
+    result = RunResult(
+        run_id="legacy",
+        sdk=SdkName.LANGGRAPH,
+        repo_url="https://github.com/example/repo",
+        issue=1,
+        base_sha="abc",
+        termination_reason=TerminationReason.INVALID_GENERATED_TEST,
+        success=False,
+        artifact_dir=tmp_path,
+    )
+
+    diagnostic = _test_gate_failure(result)
+
+    assert diagnostic is not None
+    assert "did not create or modify" in diagnostic
+    assert "test suite still passed" in diagnostic
+    assert "search: FileNotFoundError" in diagnostic
