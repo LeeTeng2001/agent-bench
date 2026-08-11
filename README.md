@@ -67,6 +67,29 @@ Failed runs print their stopping phase, command, exit code, and output. The same
 available later with `agentbench report --run-dir .agentbench/runs/RUN_ID`; complete command output
 is stored in the named JSON artifact.
 
+### Controlled workspace tools
+
+Every controlled SDK receives the same MCP tools and schemas. File discovery is bounded and
+paginated: `list_files` reports `truncated` and `next_offset`, respects `.gitignore` when ripgrep or
+Git is available, and can include ignored files explicitly. `read_file` returns numbered UTF-8 text,
+a content SHA-256, byte and line limits, and `next_start_line`; it rejects binary files and clips
+exceptionally long lines.
+
+Writes are deterministic and conflict-aware:
+
+- `write_file` creates files by default. Overwriting requires `overwrite=true` and the current
+  SHA-256 returned by `read_file`.
+- `edit_file` performs an exact, unique text replacement. It never uses regex or fuzzy matching;
+  repeated matches require `replace_all=true`, and callers may provide an expected SHA-256.
+- `apply_patch` preflights a Git-style patch before applying it and reports before/after hashes for
+  every changed file.
+
+Full-file writes are atomic and preserve an existing file's executable mode and UTF-8 BOM; targeted
+edits also preserve CRLF line endings. Tool events record result size and truncation metadata so
+context overhead can be compared across SDKs.
+The existing phase permissions still apply: test generation can only write recognized test files,
+planning is read-only, and generated regression tests are frozen during implementation.
+
 ## Inspect a previous run
 
 Use `report` to display the result, usage summary, and failure details from a saved run:
