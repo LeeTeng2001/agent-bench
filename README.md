@@ -24,6 +24,20 @@ Install another SDK with its matching extra (`google-adk`, `pydantic-ai`, `opena
 command automatically loads `.env` from the current directory; already-exported environment
 variables take precedence. Both local files are ignored by Git.
 
+Model profiles can price normal input, output, cache reads, and cache writes independently:
+
+```yaml
+input_cost_per_million: 0.25
+output_cost_per_million: 2.0
+cache_read_cost_per_million: 0.025
+cache_write_cost_per_million: 0.25
+```
+
+`input_tokens` is normalized as the total input count, including cache reads and writes. The cost
+calculator removes the cache buckets from normal input before applying their own rates, avoiding
+double charging. If either cache rate is omitted, it conservatively falls back to the normal input
+rate. Provider-reported total cost takes precedence when an SDK supplies it.
+
 ## Run one issue
 
 Docker is the default executor. Target dependencies can use the network during setup, while agent

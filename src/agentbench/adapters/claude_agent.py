@@ -47,8 +47,12 @@ class ClaudeAgentAdapter(SdkAdapter):
                 )
             if isinstance(message, ResultMessage):
                 raw = message.usage or {}
-                usage.input_tokens = int(raw.get("input_tokens", usage.input_tokens))
+                uncached_input = int(raw.get("input_tokens", usage.input_tokens))
                 usage.output_tokens = int(raw.get("output_tokens", usage.output_tokens))
                 usage.cache_read_tokens = int(raw.get("cache_read_input_tokens", 0))
+                usage.cache_write_tokens = int(raw.get("cache_creation_input_tokens", 0))
+                usage.input_tokens = (
+                    uncached_input + usage.cache_read_tokens + usage.cache_write_tokens
+                )
                 usage.cost_usd = float(message.total_cost_usd or 0)
         return AgentOutcome(summary="\n".join(texts), usage=self.priced_usage(usage))

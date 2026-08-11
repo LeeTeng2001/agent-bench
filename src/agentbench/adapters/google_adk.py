@@ -59,6 +59,8 @@ class GoogleADKAdapter(SdkAdapter):
             if raw:
                 usage.input_tokens += int(getattr(raw, "prompt_token_count", 0) or 0)
                 usage.output_tokens += int(getattr(raw, "candidates_token_count", 0) or 0)
+                usage.cache_read_tokens += int(getattr(raw, "cached_content_token_count", 0) or 0)
+                usage.reasoning_tokens += int(getattr(raw, "thoughts_token_count", 0) or 0)
                 usage.turns += 1
             if event.is_final_response() and event.content and event.content.parts:
                 summary = "\n".join(part.text or "" for part in event.content.parts)

@@ -31,6 +31,8 @@ class PydanticAIAdapter(SdkAdapter):
         usage = Usage(
             input_tokens=int(getattr(raw, "input_tokens", 0) or 0),
             output_tokens=int(getattr(raw, "output_tokens", 0) or 0),
+            cache_read_tokens=int(getattr(raw, "cache_read_tokens", 0) or 0),
+            cache_write_tokens=int(getattr(raw, "cache_write_tokens", 0) or 0),
             turns=int(getattr(raw, "requests", 0) or 0),
         )
         return AgentOutcome(summary=str(result.output), usage=self.priced_usage(usage))

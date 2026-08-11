@@ -83,12 +83,25 @@ class SdkAdapter(ABC):
 
     def priced_usage(self, usage: Usage) -> Usage:
         if usage.cost_usd == 0 and self.model.input_cost_per_million is not None:
-            usage.cost_usd = usage.input_tokens * self.model.input_cost_per_million / 1_000_000
+            input_rate = self.model.input_cost_per_million
+            cache_read_rate = self.model.cache_read_cost_per_million
+            cache_write_rate = self.model.cache_write_cost_per_million
+            uncached_tokens = max(
+                usage.input_tokens - usage.cache_read_tokens - usage.cache_write_tokens, 0
+            )
+            usage.cost_usd = uncached_tokens * input_rate / 1_000_000
             usage.cost_usd += (
                 usage.output_tokens * (self.model.output_cost_per_million or 0) / 1_000_000
             )
             usage.cost_usd += (
-                usage.cache_read_tokens * (self.model.cache_read_cost_per_million or 0) / 1_000_000
+                usage.cache_read_tokens
+                * (cache_read_rate if cache_read_rate is not None else input_rate)
+                / 1_000_000
+            )
+            usage.cost_usd += (
+                usage.cache_write_tokens
+                * (cache_write_rate if cache_write_rate is not None else input_rate)
+                / 1_000_000
             )
         return usage
 

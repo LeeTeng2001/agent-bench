@@ -40,9 +40,9 @@ class LangGraphAdapter(SdkAdapter):
             metadata = getattr(message, "usage_metadata", None) or {}
             usage.input_tokens += int(metadata.get("input_tokens", 0))
             usage.output_tokens += int(metadata.get("output_tokens", 0))
-            usage.cache_read_tokens += int(
-                (metadata.get("input_token_details") or {}).get("cache_read", 0)
-            )
+            input_details = metadata.get("input_token_details") or {}
+            usage.cache_read_tokens += int(input_details.get("cache_read", 0))
+            usage.cache_write_tokens += int(input_details.get("cache_creation", 0))
             if getattr(message, "type", "") == "ai":
                 usage.turns += 1
         summary = str(getattr(messages[-1], "content", "")) if messages else ""

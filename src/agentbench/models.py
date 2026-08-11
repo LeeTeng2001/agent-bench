@@ -48,9 +48,10 @@ class ModelProfile(BaseModel):
     model: str
     base_url: str | None = None
     api_key_env: str | None = "OPENAI_API_KEY"
-    input_cost_per_million: float | None = None
-    output_cost_per_million: float | None = None
-    cache_read_cost_per_million: float | None = None
+    input_cost_per_million: float | None = Field(default=None, ge=0)
+    output_cost_per_million: float | None = Field(default=None, ge=0)
+    cache_read_cost_per_million: float | None = Field(default=None, ge=0)
+    cache_write_cost_per_million: float | None = Field(default=None, ge=0)
 
 
 class Budget(BaseModel):
@@ -98,9 +99,12 @@ class Issue(BaseModel):
 
 
 class Usage(BaseModel):
+    """Normalized usage; cache token buckets are included in ``input_tokens``."""
+
     input_tokens: int = 0
     output_tokens: int = 0
     cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
     reasoning_tokens: int = 0
     cost_usd: float = 0.0
     turns: int = 0
@@ -110,6 +114,7 @@ class Usage(BaseModel):
             "input_tokens",
             "output_tokens",
             "cache_read_tokens",
+            "cache_write_tokens",
             "reasoning_tokens",
             "turns",
         ):

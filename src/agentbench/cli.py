@@ -122,6 +122,8 @@ def _print_result(result: RunResult) -> None:
     table.add_column("Result")
     table.add_column("Cost")
     table.add_column("Tokens")
+    table.add_column("Cache R")
+    table.add_column("Cache W")
     table.add_column("Turns")
     table.add_column("Tools")
     table.add_column("Wall")
@@ -130,6 +132,8 @@ def _print_result(result: RunResult) -> None:
         "PASS" if result.success else result.termination_reason.value,
         f"${result.usage.cost_usd:.4f}",
         str(result.usage.input_tokens + result.usage.output_tokens),
+        str(result.usage.cache_read_tokens),
+        str(result.usage.cache_write_tokens),
         str(result.usage.turns),
         str(result.tool_calls),
         f"{result.wall_seconds:.1f}s",

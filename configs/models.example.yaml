@@ -6,6 +6,8 @@ controlled:
   api_key_env: OPENAI_API_KEY
   input_cost_per_million: 0.25
   output_cost_per_million: 2.0
+  cache_read_cost_per_million: 0.025
+  cache_write_cost_per_million: 0.25
 
 native-claude:
   name: native-claude

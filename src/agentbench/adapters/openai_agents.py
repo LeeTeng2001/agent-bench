@@ -29,9 +29,12 @@ class OpenAIAgentsAdapter(SdkAdapter):
             )
             result = await Runner.run(agent, prompt, max_turns=context.max_turns)
         raw_usage = result.context_wrapper.usage
+        input_details = getattr(raw_usage, "input_tokens_details", None)
         usage = Usage(
             input_tokens=int(getattr(raw_usage, "input_tokens", 0)),
             output_tokens=int(getattr(raw_usage, "output_tokens", 0)),
+            cache_read_tokens=int(getattr(input_details, "cached_tokens", 0) or 0),
+            cache_write_tokens=int(getattr(input_details, "cache_write_tokens", 0) or 0),
             turns=int(getattr(raw_usage, "requests", 0)),
         )
         return AgentOutcome(summary=str(result.final_output), usage=self.priced_usage(usage))
