@@ -379,6 +379,14 @@ class PipelineRunner:
     ) -> list[CommandResult]:
         results = []
         for index, command in enumerate(commands):
+            self._event(
+                store,
+                request,
+                phase,
+                "command_started",
+                iteration=iteration,
+                argv=command.argv,
+            )
             with span(f"command.{phase.value}", {"agentbench.run_id": request.run_id}):
                 result = await executor.run(command)
             results.append(result)

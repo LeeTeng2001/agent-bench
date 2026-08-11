@@ -8,7 +8,7 @@ import shlex
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import typer
 from dotenv import load_dotenv
@@ -63,6 +63,99 @@ def _validate_profile(profile: ModelProfile) -> None:
             f"Export {profile.api_key_env} or set api_key_env: null for an "
             "unauthenticated endpoint."
         )
+
+
+def _read_stream_events(path: Path, offset: int) -> tuple[int, list[dict[str, Any]]]:
+    if not path.exists():
+        return offset, []
+    with path.open("rb") as handle:
+        handle.seek(offset)
+        content = handle.read()
+        new_offset = handle.tell()
+    events = []
+    for line in content.decode(errors="replace").splitlines():
+        try:
+            payload = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(payload, dict):
+            events.append(payload)
+    return new_offset, events
+
+
+def _stream_timestamp(value: object) -> str:
+    if isinstance(value, int | float):
+        return datetime.fromtimestamp(value, UTC).strftime("%H:%M:%S")
+    text = str(value or "")
+    return text[11:19] if len(text) >= 19 else "--:--:--"
+
+
+def _format_stream_event(event: dict[str, Any]) -> str | None:
+    timestamp = _stream_timestamp(event.get("timestamp"))
+    phase = str(event.get("phase") or "run")
+    if tool := event.get("tool"):
+        status = "ok" if event.get("ok") else "FAILED"
+        detail = ""
+        for key in ("path", "query", "argv"):
+            if value := event.get(key):
+                detail = f" {key}={value}"
+                break
+        duration = float(event.get("duration_seconds") or 0)
+        return f"{timestamp} [{phase}] tool {tool} {status}{detail} ({duration:.2f}s)"
+
+    kind = str(event.get("kind") or "")
+    raw_data = event.get("data")
+    data: dict[str, Any] = raw_data if isinstance(raw_data, dict) else {}
+    if kind == "command_started":
+        argv = data.get("argv", [])
+        command = shlex.join(str(item) for item in argv) if isinstance(argv, list) else str(argv)
+        return f"{timestamp} [{phase}] command started: {command}"
+    if kind == "command":
+        code = data.get("returncode")
+        duration = float(data.get("duration_seconds") or 0)
+        return f"{timestamp} [{phase}] command finished: exit={code} ({duration:.2f}s)"
+    if kind == "agent":
+        raw_usage = data.get("usage")
+        usage: dict[str, Any] = raw_usage if isinstance(raw_usage, dict) else {}
+        tokens = int(usage.get("input_tokens", 0)) + int(usage.get("output_tokens", 0))
+        return (
+            f"{timestamp} [{phase}] agent finished: turns={usage.get('turns', 0)} "
+            f"tokens={tokens} cost=${float(usage.get('cost_usd', 0)):.4f}"
+        )
+    if kind in {"gate_accepted", "gate_rejected"}:
+        suffix = ""
+        if reasons := data.get("reasons"):
+            suffix = f" — {'; '.join(str(reason) for reason in reasons)}"
+        return f"{timestamp} [{phase}] {kind.replace('_', ' ')}{suffix}"
+    if kind in {"started", "completed", "exception"}:
+        return f"{timestamp} [{phase}] {kind}"
+    return None
+
+
+async def _run_with_stream(
+    runner: PipelineRunner, request: RunRequest, *, enabled: bool
+) -> RunResult:
+    if not enabled:
+        return await runner.run(request)
+    directory = (runner.artifact_root / request.run_id).resolve()
+    paths = [directory / "events.jsonl", directory / "tool-events.jsonl"]
+    offsets = {path: 0 for path in paths}
+    task = asyncio.create_task(runner.run(request))
+    while True:
+        for path in paths:
+            offsets[path], events = _read_stream_events(path, offsets[path])
+            for event in events:
+                if line := _format_stream_event(event):
+                    console.print(line, markup=False)
+        if task.done():
+            break
+        await asyncio.sleep(0.1)
+    for path in paths:
+        offsets[path], events = _read_stream_events(path, offsets[path])
+        for event in events:
+            if line := _format_stream_event(event):
+                console.print(line, markup=False)
+    return await task
 
 
 def _failed_command(result: RunResult) -> tuple[Path, dict[str, object]] | None:
@@ -209,6 +302,9 @@ def run_command(
     track: Annotated[Literal["controlled", "native"], typer.Option("--track")] = "controlled",
     executor: Annotated[Literal["docker", "local"], typer.Option("--executor")] = "docker",
     unsafe_local: Annotated[bool, typer.Option("--unsafe-local")] = False,
+    stream: Annotated[
+        bool, typer.Option("--stream/--no-stream", help="Print live phase and tool progress")
+    ] = True,
     docker_image: Annotated[str, typer.Option("--docker-image")] = "auto",
     setup_command: Annotated[
         list[str] | None, typer.Option("--setup-command", help="Repeatable shell-like argv string")
@@ -245,7 +341,8 @@ def run_command(
             for command in (test_command or [])
         ],
     )
-    result = asyncio.run(PipelineRunner(artifact_root).run(request))
+    runner = PipelineRunner(artifact_root)
+    result = asyncio.run(_run_with_stream(runner, request, enabled=stream))
     _print_result(result)
     if not result.success:
         raise typer.Exit(1)

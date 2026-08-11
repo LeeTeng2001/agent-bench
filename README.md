@@ -54,6 +54,10 @@ uv run agentbench run \
   --base-sha COMMIT
 ```
 
+`run` streams phase transitions, command status, MCP tool calls, failures, and usage updates while
+the agent is working. Use `--no-stream` for quiet or CI execution. Model text is not streamed so
+SDKs remain comparable and terminal output does not become part of benchmark artifacts.
+
 Local execution is available only with both `--executor local --unsafe-local`. It executes
 repository-controlled code on the host and should only be used with repositories you trust.
 Override detection with `--docker-image`, repeatable `--setup-command`, and repeatable
