@@ -1,13 +1,13 @@
-controlled:
-  name: controlled
+deepseek-v4-flash:
+  name: deepseek-v4-flash
   protocol: openai
-  model: gpt-5-mini
-  base_url: https://api.openai.com/v1
+  model: deepseek-v4-flash
+  base_url: https://api.deepseek.com
   api_key_env: OPENAI_API_KEY
-  input_cost_per_million: 0.25
-  output_cost_per_million: 2.0
-  cache_read_cost_per_million: 0.025
-  cache_write_cost_per_million: 0.25
+  input_cost_per_million: 0.14
+  output_cost_per_million: 0.28
+  cache_read_cost_per_million: 0.0028
+  cache_write_cost_per_million: 0.14
 
 native-claude:
   name: native-claude
