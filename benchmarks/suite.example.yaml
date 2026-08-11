@@ -1,0 +1,22 @@
+name: user-corpus
+version: 1
+cases:
+  - id: replace-with-real-case
+    repo_url: https://github.com/OWNER/REPOSITORY
+    issue: 1
+    base_sha: "0000000000000000000000000000000000000000"
+    setup_commands:
+      - argv: [uv, sync]
+        network: true
+    test_commands:
+      - argv: [uv, run, pytest, -q]
+        network: false
+    hidden_tests_path: hidden/replace-with-real-case
+    hidden_test_commands:
+      - argv: [uv, run, pytest, -q, .agentbench-hidden]
+        network: false
+    budget:
+      max_iterations: 5
+      max_turns_per_phase: 30
+      max_wall_seconds: 3600
+      command_timeout_seconds: 600

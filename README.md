@@ -1,0 +1,88 @@
+# Agent SDK Comparisons
+
+`agentbench` is a reproducible, test-first coding-agent runner and benchmark for LangGraph,
+Google ADK, PydanticAI, OpenAI Agents SDK, and Claude Agent SDK. OpenLIT is used as the shared
+OpenTelemetry backend rather than treated as an agent runtime.
+
+## What it measures
+
+Every controlled run receives the same GitHub issue, base commit, prompt policy, model profile,
+budgets, test commands, and stdio MCP workspace tools. The runner records correctness, generated
+test validity, hidden-test results, tokens, cost, turns, tool and command calls, latency, patch size,
+failures, and termination reasons. Native runs are deliberately reported as a separate track.
+
+## Setup
+
+```bash
+uv sync --group dev --extra langgraph
+uv run agentbench doctor
+```
+
+Install another SDK with its matching extra (`google-adk`, `pydantic-ai`, `openai-agents`, or
+`claude-agent`), or use `--extra all-sdks`. Copy `configs/models.example.yaml`, put credentials in
+the referenced environment variables, and do not commit secrets.
+
+## Run one issue
+
+Docker is the default executor. Target dependencies can use the network during setup, while agent
+commands run without network access.
+
+```bash
+uv run agentbench run \
+  --repo https://github.com/owner/repository \
+  --issue 123 \
+  --sdk langgraph \
+  --models configs/models.yaml \
+  --model controlled \
+  --base-sha COMMIT
+```
+
+Local execution is available only with both `--executor local --unsafe-local`. It executes
+repository-controlled code on the host and should only be used with repositories you trust.
+
+## Benchmark
+
+Create a suite from `benchmarks/suite.example.yaml`. Hidden tests are copied into
+`.agentbench-hidden` only after the agent has finished and must therefore use commands that point
+to that directory.
+
+```bash
+uv run agentbench benchmark \
+  --suite benchmarks/my-suite.yaml \
+  --models configs/models.yaml \
+  --model controlled \
+  --sdks all \
+  --track controlled \
+  --repetitions 1
+```
+
+Repetitions are configurable. Raw events and patches live under `.agentbench/runs`; aggregate
+scorecards live under `.agentbench/benchmarks`. The default score is correctness 70%, efficiency
+20%, and operational reliability 10%. Component values are always retained in JSON.
+
+For a native-track benchmark, `--model` accepts per-SDK mappings, for example:
+
+```bash
+--model langgraph=openai-native,google-adk=gemini-native,pydantic-ai=openai-native,openai-agents=openai-native,claude-agent=native-claude
+```
+
+## Observability
+
+Start the optional local stack and export its HTTP OTLP endpoint:
+
+```bash
+docker compose -f docker-compose.openlit.yml up -d
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318/v1/traces
+```
+
+OpenLIT is then available on `http://localhost:3000`. Local JSONL artifacts remain authoritative
+for benchmark scoring, so an unavailable telemetry backend does not invalidate a run.
+
+## Safety and reproducibility
+
+- Issue and repository text are treated as untrusted data.
+- The MCP server rejects path traversal, shell strings, known network clients, and writes outside
+  the active phase.
+- Generated tests are hashed and frozen before implementation.
+- Benchmark cases pin a base SHA and explicit setup/test commands.
+- Credentials stay in the host-side SDK process and are not passed into target-project commands.

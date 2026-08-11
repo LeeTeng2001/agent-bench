@@ -1,0 +1,62 @@
+[project]
+name = "agent-sdk-comparisons"
+version = "0.1.0"
+description = "A reproducible test-first coding-agent SDK benchmark"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "httpx>=0.27",
+  "mcp>=1.29",
+  "opentelemetry-api>=1.27",
+  "opentelemetry-exporter-otlp-proto-http>=1.27",
+  "opentelemetry-sdk>=1.27",
+  "pydantic>=2.9",
+  "pyyaml>=6.0",
+  "rich>=13.9",
+  "typer>=0.12",
+]
+
+[project.optional-dependencies]
+langgraph = ["langgraph>=1.2.10", "langchain-openai>=1.4.3", "langchain-mcp-adapters>=0.3.2"]
+google-adk = ["google-adk>=2.6.3", "litellm>=1.96"]
+pydantic-ai = ["pydantic-ai>=2.27.1"]
+openai-agents = ["openai-agents>=0.20"]
+claude-agent = ["claude-agent-sdk>=0.2.135"]
+openlit = ["openlit>=1.45"]
+all-sdks = [
+  "langgraph>=1.2.10", "langchain-openai>=1.4.3", "langchain-mcp-adapters>=0.3.2",
+  "google-adk>=2.6.3", "litellm>=1.96", "pydantic-ai>=2.27.1",
+  "openai-agents>=0.20", "claude-agent-sdk>=0.2.135", "openlit>=1.45",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3", "pytest-asyncio>=0.24", "ruff>=0.9", "pyright>=1.1.390"]
+
+[project.scripts]
+agentbench = "agentbench.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agentbench"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pyright]
+pythonVersion = "3.11"
+include = ["src"]
+venvPath = "."
+venv = ".venv"
+reportMissingImports = "warning"

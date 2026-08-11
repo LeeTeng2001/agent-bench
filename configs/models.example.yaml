@@ -1,0 +1,27 @@
+controlled:
+  name: controlled
+  protocol: openai
+  model: gpt-5-mini
+  base_url: https://api.openai.com/v1
+  api_key_env: OPENAI_API_KEY
+  input_cost_per_million: 0.25
+  output_cost_per_million: 2.0
+
+native-claude:
+  name: native-claude
+  protocol: anthropic
+  model: claude-sonnet-4-6
+  api_key_env: ANTHROPIC_API_KEY
+
+openai-native:
+  name: openai-native
+  protocol: openai
+  model: gpt-5
+  base_url: https://api.openai.com/v1
+  api_key_env: OPENAI_API_KEY
+
+gemini-native:
+  name: gemini-native
+  protocol: google
+  model: gemini-2.5-pro
+  api_key_env: GOOGLE_API_KEY
