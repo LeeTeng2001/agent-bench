@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import typer
+from dotenv import load_dotenv
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
@@ -22,6 +23,12 @@ from .scoring import Score, score_results
 
 app = typer.Typer(no_args_is_help=True, help="Run and compare test-first coding-agent SDKs.")
 console = Console()
+
+
+@app.callback()
+def load_environment() -> None:
+    """Load local configuration without replacing exported environment variables."""
+    load_dotenv(Path.cwd() / ".env", override=False)
 
 
 def _profile(path: Path, name: str) -> ModelProfile:

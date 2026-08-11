@@ -19,8 +19,10 @@ uv run agentbench doctor
 ```
 
 Install another SDK with its matching extra (`google-adk`, `pydantic-ai`, `openai-agents`, or
-`claude-agent`), or use `--extra all-sdks`. Copy `configs/models.example.yaml`, put credentials in
-the referenced environment variables, and do not commit secrets.
+`claude-agent`), or use `--extra all-sdks`. Copy `.env.example` to `.env` and
+`configs/models.example.yaml` to `configs/models.yaml`, then add your credentials. Every CLI
+command automatically loads `.env` from the current directory; already-exported environment
+variables take precedence. Both local files are ignored by Git.
 
 ## Run one issue
 
