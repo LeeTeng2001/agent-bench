@@ -20,6 +20,7 @@ from .config import load_model_profile, load_suite
 from .models import CommandSpec, ModelProfile, RunRequest, RunResult, SdkName
 from .pipeline import PipelineRunner
 from .scoring import Score, score_results
+from .telemetry import telemetry_disabled
 
 app = typer.Typer(no_args_is_help=True, help="Run and compare test-first coding-agent SDKs.")
 console = Console()
@@ -316,7 +317,12 @@ def doctor() -> None:
     table.add_column("Status")
     table.add_row("uv", shutil.which("uv") or "missing")
     table.add_row("docker", shutil.which("docker") or "missing")
-    table.add_row("OTLP endpoint", os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "not configured"))
+    otel_status = (
+        "disabled"
+        if telemetry_disabled()
+        else os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "not configured")
+    )
+    table.add_row("OpenTelemetry", otel_status)
     table.add_row("GitHub token", "configured" if os.getenv("GITHUB_TOKEN") else "anonymous API")
     for label, module in package_names.items():
         table.add_row(label, "installed" if importlib.util.find_spec(module) else "not installed")

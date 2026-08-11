@@ -1,15 +1,38 @@
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
 import time
 from abc import ABC, abstractmethod
+from functools import lru_cache
 from pathlib import Path
 
 from .models import CommandResult, CommandSpec
 
 MAX_CAPTURE_BYTES = 1_000_000
+
+
+@lru_cache(maxsize=1)
+def docker_user() -> str:
+    """Use namespace root under rootless Docker, otherwise preserve the host UID/GID."""
+    completed = subprocess.run(
+        ["docker", "info", "--format", "{{json .SecurityOptions}}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode == 0:
+        try:
+            options = json.loads(completed.stdout)
+        except json.JSONDecodeError:
+            options = []
+        if "name=rootless" in options:
+            return "0:0"
+    uid = getattr(os, "getuid", lambda: 1000)()
+    gid = getattr(os, "getgid", lambda: 1000)()
+    return f"{uid}:{gid}"
 
 
 class Executor(ABC):
@@ -89,7 +112,7 @@ class DockerExecutor(Executor):
             "run",
             "--rm",
             "--user",
-            f"{getattr(os, 'getuid', lambda: 1000)()}:{getattr(os, 'getgid', lambda: 1000)()}",
+            docker_user(),
             "--network",
             network,
             "--cpus",

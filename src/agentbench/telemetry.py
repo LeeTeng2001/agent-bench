@@ -11,9 +11,20 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 
+def telemetry_disabled() -> bool:
+    return (
+        os.getenv("OTEL_SDK_DISABLED", "").strip().lower() == "true"
+        or os.getenv("OTEL_TRACES_EXPORTER", "").strip().lower() == "none"
+    )
+
+
 def configure_telemetry(service_name: str = "agentbench") -> None:
     endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
-    if not endpoint or isinstance(trace.get_tracer_provider(), TracerProvider):
+    if (
+        telemetry_disabled()
+        or not endpoint
+        or isinstance(trace.get_tracer_provider(), TracerProvider)
+    ):
         return
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 

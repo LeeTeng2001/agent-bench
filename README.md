@@ -108,10 +108,19 @@ For a native-track benchmark, `--model` accepts per-SDK mappings, for example:
 
 ## Observability
 
-Start the optional local stack and export its HTTP OTLP endpoint:
+Telemetry is optional and disabled in `.env.example`. Disable all OpenTelemetry signals explicitly
+with the standard setting:
+
+```dotenv
+OTEL_SDK_DISABLED=true
+```
+
+Alternatively, remove `OTEL_EXPORTER_OTLP_ENDPOINT` from `.env`. To enable tracing, start the
+optional local stack and configure its HTTP OTLP endpoint:
 
 ```bash
 docker compose -f docker-compose.openlit.yml up -d
+export OTEL_SDK_DISABLED=false
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318/v1/traces
 ```
 

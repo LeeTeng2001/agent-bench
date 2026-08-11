@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,38 @@ from agentbench.models import (
     TerminationReason,
 )
 from agentbench.pipeline import PipelineRunner
+
+
+async def test_acquisition_failure_cancels_clone(monkeypatch, tmp_path: Path) -> None:
+    clone_started = asyncio.Event()
+    clone_cancelled = asyncio.Event()
+
+    async def failing_issue(repo_url: str, number: int) -> Issue:
+        await clone_started.wait()
+        raise RuntimeError("issue fetch failed")
+
+    async def pending_clone(repo_url: str, destination: Path, base_sha: str | None) -> str:
+        destination.mkdir()
+        clone_started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            clone_cancelled.set()
+        return "unreachable"
+
+    monkeypatch.setattr("agentbench.pipeline.fetch_issue", failing_issue)
+    monkeypatch.setattr("agentbench.pipeline.clone_repository", pending_clone)
+    request = RunRequest(
+        repo_url="https://github.com/example/repo",
+        issue=1,
+        sdk=SdkName.SCRIPTED,
+        model_profile=ModelProfile(name="fake", model="fake"),
+    )
+
+    result = await PipelineRunner(tmp_path / "runs").run(request)
+
+    assert result.termination_reason == TerminationReason.INFRASTRUCTURE_FAILURE
+    assert clone_cancelled.is_set()
 
 
 class FixingAdapter(SdkAdapter):

@@ -27,6 +27,11 @@ async def fetch_issue(repo_url: str, number: int) -> Issue:
         headers["Authorization"] = f"Bearer {token}"
     async with httpx.AsyncClient(timeout=30, headers=headers) as client:
         response = await client.get(f"https://api.github.com/repos/{owner}/{repo}/issues/{number}")
+        if response.status_code == 401 and token:
+            raise RuntimeError(
+                "GitHub rejected GITHUB_TOKEN (401 Unauthorized). Replace the expired/invalid "
+                "token, or remove GITHUB_TOKEN to access public repositories anonymously."
+            )
         response.raise_for_status()
     data = response.json()
     if "pull_request" in data:

@@ -50,6 +50,7 @@ class PipelineRunner:
         generated_valid = False
         regression_passed = False
         hidden_passed: bool | None = None
+        acquired = False
         reason = TerminationReason.INFRASTRUCTURE_FAILURE
         base_sha = request.base_sha or "unknown"
 
@@ -62,7 +63,14 @@ class PipelineRunner:
                 clone_task = asyncio.create_task(
                     clone_repository(request.repo_url, workspace, request.base_sha)
                 )
-                issue, base_sha = await asyncio.gather(issue_task, clone_task)
+                try:
+                    issue, base_sha = await asyncio.gather(issue_task, clone_task)
+                except BaseException:
+                    issue_task.cancel()
+                    clone_task.cancel()
+                    await asyncio.gather(issue_task, clone_task, return_exceptions=True)
+                    raise
+                acquired = True
                 store.write_json("issue.json", issue)
                 self._event(store, request, Phase.ACQUIRE, "completed", base_sha=base_sha)
 
@@ -256,7 +264,7 @@ class PipelineRunner:
                 store.write_text("error.txt", f"{type(exc).__name__}: {exc}\n")
                 reason = (
                     TerminationReason.AGENT_FAILURE
-                    if workspace.exists()
+                    if acquired
                     else TerminationReason.INFRASTRUCTURE_FAILURE
                 )
                 return self._finish(
