@@ -25,7 +25,8 @@ the referenced environment variables, and do not commit secrets.
 ## Run one issue
 
 Docker is the default executor. Target dependencies can use the network during setup, while agent
-commands run without network access.
+commands run without network access. Repositories containing `go.mod` use a Go image and
+`go test ./...`; repositories containing `pyproject.toml` use the uv Python image and pytest.
 
 ```bash
 uv run agentbench run \
@@ -39,6 +40,12 @@ uv run agentbench run \
 
 Local execution is available only with both `--executor local --unsafe-local`. It executes
 repository-controlled code on the host and should only be used with repositories you trust.
+Override detection with `--docker-image`, repeatable `--setup-command`, and repeatable
+`--test-command` options.
+
+Failed runs print their stopping phase, command, exit code, and output. The same information is
+available later with `agentbench report --run-dir .agentbench/runs/RUN_ID`; complete command output
+is stored in the named JSON artifact.
 
 ## Benchmark
 

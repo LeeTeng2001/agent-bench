@@ -72,6 +72,8 @@ class SdkAdapter(ABC):
     async def run(self, prompt: str, context: AdapterContext) -> AgentOutcome: ...
 
     def api_key(self) -> str:
+        if self.model.api_key_env is None:
+            return "not-required"
         value = os.getenv(self.model.api_key_env)
         if not value:
             raise RuntimeError(

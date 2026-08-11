@@ -60,8 +60,9 @@ def _assert_writable(path: Path) -> None:
         or "/tests/" in relative
         or Path(relative).name.startswith("test_")
         or Path(relative).name.endswith("_test.py")
+        or Path(relative).name.endswith("_test.go")
     ):
-        raise PermissionError("test phase may only modify Python test files")
+        raise PermissionError("test phase may only modify recognized test files")
     if relative in FROZEN:
         current = _digest(path) if path.exists() else "missing"
         if current == FROZEN[relative]:

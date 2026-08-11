@@ -82,6 +82,8 @@ class DockerExecutor(Executor):
     async def run(self, spec: CommandSpec) -> CommandResult:
         started = time.monotonic()
         network = "bridge" if spec.network else "none"
+        cache = (self.workspace.parent / "executor-cache").resolve()
+        cache.mkdir(parents=True, exist_ok=True)
         argv = [
             "docker",
             "run",
@@ -103,11 +105,19 @@ class DockerExecutor(Executor):
             "-e",
             "PYTHONDONTWRITEBYTECODE=1",
             "-e",
-            "UV_CACHE_DIR=/tmp/uv-cache",
+            "UV_CACHE_DIR=/cache/uv",
+            "-e",
+            "GOCACHE=/cache/go-build",
+            "-e",
+            "GOMODCACHE=/cache/go-mod",
+            "-e",
+            "npm_config_cache=/cache/npm",
             "-e",
             "UV_PROJECT_ENVIRONMENT=/workspace/.venv",
             "-v",
             f"{self.workspace}:/workspace",
+            "-v",
+            f"{cache}:/cache",
             "-w",
             "/workspace",
             self.image,

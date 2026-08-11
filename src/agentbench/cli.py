@@ -4,6 +4,7 @@ import asyncio
 import importlib.util
 import json
 import os
+import shlex
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,10 +12,11 @@ from typing import Annotated, Literal
 
 import typer
 from rich.console import Console
+from rich.panel import Panel
 from rich.table import Table
 
 from .config import load_model_profile, load_suite
-from .models import ModelProfile, RunRequest, RunResult, SdkName
+from .models import CommandSpec, ModelProfile, RunRequest, RunResult, SdkName
 from .pipeline import PipelineRunner
 from .scoring import Score, score_results
 
@@ -46,6 +48,67 @@ def _sdks(value: str) -> list[SdkName]:
         raise typer.BadParameter(str(exc)) from exc
 
 
+def _validate_profile(profile: ModelProfile) -> None:
+    if profile.api_key_env and not os.getenv(profile.api_key_env):
+        raise typer.BadParameter(
+            f"model profile {profile.name!r} requires ${profile.api_key_env}, but it is not set. "
+            f"Export {profile.api_key_env} or set api_key_env: null for an "
+            "unauthenticated endpoint."
+        )
+
+
+def _failed_command(result: RunResult) -> tuple[Path, dict[str, object]] | None:
+    candidates: list[tuple[Path, dict[str, object]]] = []
+    for path in result.artifact_dir.glob("*.json"):
+        if path.name in {
+            "request.json",
+            "effective-request.json",
+            "issue.json",
+            "result.json",
+            "state.json",
+            "frozen-tests.json",
+        } or path.name.startswith("agent-"):
+            continue
+        try:
+            payload = json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(payload, dict) and payload.get("returncode") not in {None, 0}:
+            candidates.append((path, payload))
+    return max(candidates, key=lambda item: item[0].stat().st_mtime) if candidates else None
+
+
+def _print_failure(result: RunResult) -> None:
+    failed = _failed_command(result)
+    if failed:
+        path, payload = failed
+        argv = payload.get("argv") or []
+        command = shlex.join(str(item) for item in argv) if isinstance(argv, list) else str(argv)
+        stderr = str(payload.get("stderr") or "").strip()
+        stdout = str(payload.get("stdout") or "").strip()
+        output = stderr or stdout or "(command produced no output)"
+        if len(output) > 4000:
+            output = "…\n" + output[-4000:]
+        phase = path.stem.rsplit("-", 1)[0]
+        body = (
+            f"Stopped in: {phase}\n"
+            f"Command: {command}\n"
+            f"Exit code: {payload.get('returncode')}\n\n"
+            f"{output}\n\n"
+            f"Full command artifact: {path}"
+        )
+    else:
+        error_path = result.artifact_dir / "error.txt"
+        output = (
+            error_path.read_text().strip() if error_path.exists() else "No command error recorded."
+        )
+        body = (
+            f"Stopped with: {result.termination_reason.value}\n\n{output}\n\n"
+            f"Event log: {result.artifact_dir / 'events.jsonl'}"
+        )
+    console.print(Panel(body, title="Failure details", border_style="red"))
+
+
 def _print_result(result: RunResult) -> None:
     table = Table(title=f"Run {result.run_id}")
     table.add_column("SDK")
@@ -66,6 +129,8 @@ def _print_result(result: RunResult) -> None:
     )
     console.print(table)
     console.print(f"Artifacts: {result.artifact_dir}")
+    if not result.success:
+        _print_failure(result)
 
 
 @app.command("run")
@@ -79,6 +144,13 @@ def run_command(
     track: Annotated[Literal["controlled", "native"], typer.Option("--track")] = "controlled",
     executor: Annotated[Literal["docker", "local"], typer.Option("--executor")] = "docker",
     unsafe_local: Annotated[bool, typer.Option("--unsafe-local")] = False,
+    docker_image: Annotated[str, typer.Option("--docker-image")] = "auto",
+    setup_command: Annotated[
+        list[str] | None, typer.Option("--setup-command", help="Repeatable shell-like argv string")
+    ] = None,
+    test_command: Annotated[
+        list[str] | None, typer.Option("--test-command", help="Repeatable shell-like argv string")
+    ] = None,
     artifact_root: Annotated[Path, typer.Option("--artifact-root")] = Path(".agentbench/runs"),
 ) -> None:
     """Run one SDK against a GitHub issue."""
@@ -88,14 +160,25 @@ def run_command(
         raise typer.BadParameter("track must be controlled or native")
     if executor == "local" and not unsafe_local:
         raise typer.BadParameter("local execution requires --unsafe-local")
+    profile = _profile_for_sdk(models, model, sdk)
+    _validate_profile(profile)
     request = RunRequest(
         repo_url=repo,
         issue=issue,
         sdk=sdk,
-        model_profile=_profile_for_sdk(models, model, sdk),
+        model_profile=profile,
         base_sha=base_sha,
         track=track,
         executor=executor,
+        docker_image=docker_image,
+        setup_commands=[
+            CommandSpec(argv=shlex.split(command), network=True)
+            for command in (setup_command or [])
+        ],
+        test_commands=[
+            CommandSpec(argv=shlex.split(command), network=False)
+            for command in (test_command or [])
+        ],
     )
     result = asyncio.run(PipelineRunner(artifact_root).run(request))
     _print_result(result)
@@ -121,18 +204,22 @@ def benchmark_command(
     if track not in {"controlled", "native"}:
         raise typer.BadParameter("track must be controlled or native")
     suite = load_suite(suite_path)
+    sdk_names = _sdks(sdks)
+    profiles = {sdk_name: _profile_for_sdk(models, model, sdk_name) for sdk_name in sdk_names}
+    for profile in profiles.values():
+        _validate_profile(profile)
 
     async def execute() -> list[RunResult]:
         runner = PipelineRunner(artifact_root)
         results = []
         for case in suite.cases:
-            for sdk_name in _sdks(sdks):
+            for sdk_name in sdk_names:
                 for _ in range(repetitions):
                     request = RunRequest(
                         repo_url=case.repo_url,
                         issue=case.issue,
                         sdk=sdk_name,
-                        model_profile=_profile_for_sdk(models, model, sdk_name),
+                        model_profile=profiles[sdk_name],
                         base_sha=case.base_sha,
                         track=track,
                         executor=executor,

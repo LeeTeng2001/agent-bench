@@ -66,6 +66,12 @@ class PipelineRunner:
                 store.write_json("issue.json", issue)
                 self._event(store, request, Phase.ACQUIRE, "completed", base_sha=base_sha)
 
+                if request.docker_image == "auto":
+                    request = request.model_copy(
+                        update={"docker_image": self._default_image(workspace)}
+                    )
+                store.write_json("effective-request.json", request)
+
                 executor = make_executor(
                     request.executor,
                     workspace,
@@ -273,11 +279,25 @@ class PipelineRunner:
     ) -> tuple[list[CommandSpec], list[CommandSpec]]:
         setup = list(request.setup_commands)
         tests = list(request.test_commands)
-        if not setup and (workspace / "pyproject.toml").exists():
-            setup = [CommandSpec(argv=["uv", "sync"], network=True)]
-        if not tests:
+        if (workspace / "go.mod").exists():
+            if not setup:
+                setup = [CommandSpec(argv=["go", "mod", "download"], network=True)]
+            if not tests:
+                tests = [CommandSpec(argv=["go", "test", "./..."], network=False)]
+        elif (workspace / "pyproject.toml").exists():
+            if not setup:
+                setup = [CommandSpec(argv=["uv", "sync"], network=True)]
+            if not tests:
+                tests = [CommandSpec(argv=["uv", "run", "pytest", "-q"], network=False)]
+        elif not tests:
             tests = [CommandSpec(argv=["uv", "run", "pytest", "-q"], network=False)]
         return setup, tests
+
+    @staticmethod
+    def _default_image(workspace: Path) -> str:
+        if (workspace / "go.mod").exists():
+            return "golang:1.25-bookworm"
+        return "ghcr.io/astral-sh/uv:python3.12-bookworm-slim"
 
     def _context(
         self,
@@ -437,9 +457,10 @@ class PipelineRunner:
     @staticmethod
     def _is_test_file(path: str) -> bool:
         item = Path(path)
-        return (
+        python_test = (
             "tests" in item.parts or item.name.startswith("test_") or item.name.endswith("_test.py")
         ) and item.suffix == ".py"
+        return python_test or item.name.endswith("_test.go")
 
     @staticmethod
     def _freeze(workspace: Path, files: list[str]) -> dict[str, str]:

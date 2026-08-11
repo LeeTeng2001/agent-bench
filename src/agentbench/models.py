@@ -39,6 +39,7 @@ class TerminationReason(StrEnum):
     AGENT_FAILURE = "agent_failure"
     INFRASTRUCTURE_FAILURE = "infrastructure_failure"
     TEST_FAILURE = "test_failure"
+    UNSUPPORTED_PROJECT = "unsupported_project"
 
 
 class ModelProfile(BaseModel):
@@ -46,7 +47,7 @@ class ModelProfile(BaseModel):
     protocol: Literal["openai", "anthropic", "google"] = "openai"
     model: str
     base_url: str | None = None
-    api_key_env: str = "OPENAI_API_KEY"
+    api_key_env: str | None = "OPENAI_API_KEY"
     input_cost_per_million: float | None = None
     output_cost_per_million: float | None = None
     cache_read_cost_per_million: float | None = None
@@ -81,7 +82,7 @@ class RunRequest(BaseModel):
     base_sha: str | None = None
     track: Literal["controlled", "native"] = "controlled"
     executor: Literal["docker", "local"] = "docker"
-    docker_image: str = "ghcr.io/astral-sh/uv:python3.12-bookworm-slim"
+    docker_image: str = "auto"
     setup_commands: list[CommandSpec] = Field(default_factory=list)
     test_commands: list[CommandSpec] = Field(default_factory=list)
     budget: Budget = Field(default_factory=Budget)
