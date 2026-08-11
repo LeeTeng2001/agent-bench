@@ -49,6 +49,23 @@ Failed runs print their stopping phase, command, exit code, and output. The same
 available later with `agentbench report --run-dir .agentbench/runs/RUN_ID`; complete command output
 is stored in the named JSON artifact.
 
+## Inspect a previous run
+
+Use `report` to display the result, usage summary, and failure details from a saved run:
+
+```bash
+uv run agentbench report \
+  --run-dir .agentbench/runs/RUN_ID
+```
+
+The command also accepts a benchmark artifact directory under `.agentbench/benchmarks` and prints
+its SDK scorecard:
+
+```bash
+uv run agentbench report \
+  --run-dir .agentbench/benchmarks/BENCHMARK_ID
+```
+
 ## Benchmark
 
 Create a suite from `benchmarks/suite.example.yaml`. Hidden tests are copied into
